@@ -26,10 +26,10 @@ mainFrame.Parent = screenGui
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 32)
 title.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
-title.Text = "Меню"
+title.Text = "Меню (RightShift — сховати)"
 title.TextColor3 = Color3.new(1, 1, 1)
 title.Font = Enum.Font.GothamBold
-title.TextSize = 15
+title.TextSize = 14
 title.Parent = mainFrame
 
 -- Вкладки
@@ -72,10 +72,10 @@ for i, name in ipairs(tabNames) do
 	end)
 end
 
--- === ВКЛАДКА 1: FLY ===
+-- === ВКЛАДКА 1: FLY + ШВИДКІСТЬ ===
 local flyToggleBtn = Instance.new("TextButton")
 flyToggleBtn.Size = UDim2.new(0.85, 0, 0, 44)
-flyToggleBtn.Position = UDim2.fromScale(0.075, 0.35)
+flyToggleBtn.Position = UDim2.fromScale(0.075, 0.22)
 flyToggleBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
 flyToggleBtn.Text = "Fly: ВИМК"
 flyToggleBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -86,6 +86,46 @@ flyToggleBtn.Parent = pages[1]
 local flying = false
 local flySpeed = 60
 local flyConn, attachment, linearVel, alignOri
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(0.45, 0, 0, 30)
+speedLabel.Position = UDim2.fromScale(0.275, 0.6)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "Швидкість: " .. flySpeed
+speedLabel.TextColor3 = Color3.new(1, 1, 1)
+speedLabel.Font = Enum.Font.Gotham
+speedLabel.TextSize = 13
+speedLabel.Parent = pages[1]
+
+local minusBtn = Instance.new("TextButton")
+minusBtn.Size = UDim2.new(0.18, 0, 0, 30)
+minusBtn.Position = UDim2.fromScale(0.075, 0.6)
+minusBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+minusBtn.Text = "-"
+minusBtn.TextColor3 = Color3.new(1, 1, 1)
+minusBtn.Font = Enum.Font.GothamBold
+minusBtn.TextSize = 16
+minusBtn.Parent = pages[1]
+
+local plusBtn = Instance.new("TextButton")
+plusBtn.Size = UDim2.new(0.18, 0, 0, 30)
+plusBtn.Position = UDim2.fromScale(0.745, 0.6)
+plusBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 62)
+plusBtn.Text = "+"
+plusBtn.TextColor3 = Color3.new(1, 1, 1)
+plusBtn.Font = Enum.Font.GothamBold
+plusBtn.TextSize = 16
+plusBtn.Parent = pages[1]
+
+minusBtn.MouseButton1Click:Connect(function()
+	flySpeed = math.max(10, flySpeed - 15)
+	speedLabel.Text = "Швидкість: " .. flySpeed
+end)
+
+plusBtn.MouseButton1Click:Connect(function()
+	flySpeed = math.min(300, flySpeed + 15)
+	speedLabel.Text = "Швидкість: " .. flySpeed
+end)
 
 local function stopFly()
 	flying = false
@@ -244,7 +284,7 @@ inputBox.Size = UDim2.new(0.85, 0, 0, 36)
 inputBox.Position = UDim2.fromScale(0.075, 0.18)
 inputBox.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
 inputBox.BorderSizePixel = 0
-inputBox.PlaceholderText = "Введи нік або UserId..."
+inputBox.PlaceholderText = "Нік, DisplayName або UserId..."
 inputBox.Text = ""
 inputBox.TextColor3 = Color3.new(1, 1, 1)
 inputBox.Font = Enum.Font.Gotham
@@ -264,10 +304,11 @@ joinBtn.TextSize = 14
 joinBtn.Parent = pages[3]
 
 local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(0.85, 0, 0, 28)
-statusLabel.Position = UDim2.fromScale(0.075, 0.72)
+statusLabel.Size = UDim2.new(0.85, 0, 0, 34)
+statusLabel.Position = UDim2.fromScale(0.075, 0.7)
 statusLabel.BackgroundTransparency = 1
 statusLabel.Text = ""
+statusLabel.TextWrapped = true
 statusLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
 statusLabel.Font = Enum.Font.Gotham
 statusLabel.TextSize = 12
@@ -280,6 +321,45 @@ local function setStatus(text, isOk)
 		or Color3.fromRGB(235, 100, 100)
 end
 
+local function resolveUserId(query)
+	local numId = tonumber(query)
+	if numId then
+		return numId
+	end
+
+	local lowerQuery = string.lower(query)
+	for _, p in ipairs(Players:GetPlayers()) do
+		if string.lower(p.Name) == lowerQuery or string.lower(p.DisplayName) == lowerQuery then
+			return p.UserId
+		end
+	end
+
+	local okId, resId = pcall(function()
+		return Players:GetUserIdFromNameAsync(query)
+	end)
+	if okId and resId then
+		return resId
+	end
+
+	local apiUrl = "https://users.roblox.com/v1/users/search?keyword=" .. HttpService:UrlEncode(query) .. "&limit=10"
+	local okHttp, raw = pcall(function()
+		return game:HttpGet(apiUrl)
+	end)
+	if okHttp and raw then
+		local decoded = HttpService:JSONDecode(raw)
+		if decoded and decoded.data and #decoded.data > 0 then
+			for _, u in ipairs(decoded.data) do
+				if string.lower(u.name or "") == lowerQuery or string.lower(u.displayName or "") == lowerQuery then
+					return u.id
+				end
+			end
+			return decoded.data[1].id
+		end
+	end
+
+	return nil
+end
+
 joinBtn.MouseButton1Click:Connect(function()
 	local input = string.gsub(inputBox.Text, "^%s*(.-)%s*$", "%1")
 	if input == "" then
@@ -289,16 +369,10 @@ joinBtn.MouseButton1Click:Connect(function()
 
 	setStatus("Пошук гравця...", true)
 
-	local targetUserId = tonumber(input)
+	local targetUserId = resolveUserId(input)
 	if not targetUserId then
-		local okId, resId = pcall(function()
-			return Players:GetUserIdFromNameAsync(input)
-		end)
-		if not okId or not resId then
-			setStatus("Гравця не знайдено", false)
-			return
-		end
-		targetUserId = resId
+		setStatus("Гравця не знайдено", false)
+		return
 	end
 
 	if targetUserId == player.UserId then
@@ -311,7 +385,7 @@ joinBtn.MouseButton1Click:Connect(function()
 	end)
 
 	if not okPlace then
-		setStatus("Не вдалося перевірити гравця", false)
+		setStatus("Помилка перевірки сервера", false)
 		return
 	end
 	if sameServer then
@@ -319,12 +393,20 @@ joinBtn.MouseButton1Click:Connect(function()
 		return
 	end
 	if not placeId or not jobId or jobId == "" then
-		setStatus("Гравець офлайн або доступ закрито", false)
+		setStatus(errMsg and ("Недоступно: " .. errMsg) or "Гравець офлайн або доступ закрито", false)
 		return
 	end
 
 	setStatus("Телепортація...", true)
 	TeleportService:TeleportToPlaceInstance(placeId, jobId, player)
+end)
+
+-- Згортання / відкриття меню на RightShift
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == Enum.KeyCode.RightShift then
+		mainFrame.Visible = not mainFrame.Visible
+	end
 end)
 
 switchTab(1)
